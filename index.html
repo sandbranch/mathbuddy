@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mathbuddy: a small local LLM looking over your shoulder in a live math session</title>
+<meta name="description" content="mathbuddy attaches to the jotter, Jupyter, Giac or R session you are working in, sees what you run, looks at your variables, and runs code in your session only after showing it to you and getting a yes. A local model; nothing goes to the cloud.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sandbranch.github.io/mathbuddy/">
+<meta property="og:title" content="mathbuddy: a small local LLM in your live math session">
+<meta property="og:description" content="Next to jotter, Jupyter, Giac or R: it sees what you run, looks at your variables, and runs code only after you say yes. Local models through Ollama or llama.cpp.">
+<meta property="og:image" content="https://sandbranch.github.io/mathbuddy/img/rstudio.png">
+<meta property="og:image:alt" content="mathbuddy in RStudio's Terminal tab, with the plot it made in the Plots pane">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <p class="crumb">terminal assistant / Rust / Apache-2.0 / <a href="https://github.com/sandbranch">sandbranch</a></p>
+    <h1>mathbuddy</h1>
+    <p class="sub">A small local LLM looking over your shoulder in a live math session</p>
+    <p class="lede">mathbuddy attaches to the session you are working in:
+    a <a href="https://samox73.github.io/jotter/">jotter</a> or Jupyter notebook,
+    a <a href="https://sandbranch.github.io/giac-kernel/">Giac</a> kernel, or R in
+    RStudio or the terminal. It sees everything you run as you run it and sits
+    in the pane next to you for the small jobs: turning a pasted table into a
+    data frame, writing a short fit, explaining an error. It can look at your
+    actual variables before it answers, and it can run code in your session,
+    but only after showing you the code and getting a yes. The model runs on
+    your own machine.</p>
+    <nav class="links" aria-label="Links">
+      <a href="https://github.com/sandbranch/mathbuddy">source</a>
+      <a href="#install">install</a>
+      <a href="https://github.com/sandbranch/mathbuddy/blob/main/docs/usage.md">usage</a>
+      <a href="https://github.com/sandbranch/mathbuddy/blob/main/CHANGELOG.md">changelog</a>
+      <a href="https://github.com/sandbranch/mathbuddy/issues">issues</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="jotter">
+  <h2>Next to jotter and Giac</h2>
+  <p>jotter on the left, with a Giac notebook on
+  <a href="https://sandbranch.github.io/giac-kernel/">giac-kernel</a>;
+  mathbuddy on the right, in the same tmux window. The notebook computes an
+  Arrhenius rate constant, and <code>fsolve</code> comes back empty. mathbuddy
+  explains why, checks k(300) and k(400) in the live session (after a yes),
+  and suggests a lower range; cell 8 is that range.</p>
+  <figure class="shot wide">
+    <a href="img/jotter-giac.png"><img src="img/jotter-giac.png" width="1500" height="542" alt="A terminal split in two: jotter running a Giac notebook where fsolve over 300 to 400 kelvin returns an empty list, and mathbuddy explaining that the rate constant is already far above the target there, running k(300) and k(400) after approval, and suggesting the range 250 to 300, which in jotter gives 259.56"></a>
+    <figcaption>The screen as tmux captured it, colours and all. mathbuddy 0.3.0
+    with Qwen3.5 9B (Q4_K_M) in llama.cpp on the CPU only (8 threads of a
+    Ryzen&nbsp;9 5900X, the graphics card busy with other work): about 35
+    seconds to the first answer, 15 more after the yes.</figcaption>
+  </figure>
+</section>
+
+<section id="rstudio">
+  <h2>In RStudio, plotting</h2>
+  <p>In RStudio, mathbuddy runs in the Terminal tab and attaches to that
+  RStudio's R session by itself. Here a calibration table is loaded in the
+  console, and mathbuddy is asked to plot it with a fitted line and give the
+  slope. Its code runs in your session: <code>fit</code> and
+  <code>slope</code> appear in the Environment, and the plot in the Plots
+  pane.</p>
+  <figure class="shot wide">
+    <a href="img/rstudio.png"><img src="img/rstudio.png" width="1440" height="900" loading="lazy" alt="RStudio with a calibration script open, mathbuddy in the Terminal tab reporting a slope of 0.01187 absorbance units per micromolar, fit and slope in the Environment pane, and a ggplot of absorbance against concentration with a fitted line in the Plots pane"></a>
+    <figcaption>RStudio 2026.10.1 with R 4.5.2 and the same model on the CPU.
+    The example data is a made-up nitrite calibration; the slope, 0.01187,
+    is what <code>lm()</code> gives for it.</figcaption>
+  </figure>
+</section>
+
+<section id="approve">
+  <h2>Nothing runs without a yes</h2>
+  <p>Before anything runs in your session, mathbuddy shows the full code and
+  asks. <b>y</b> runs it once, <b>n</b> declines (it then gives you the code
+  to run yourself), <b>a</b> approves everything for the rest of the
+  session. This is the moment before the plot above:</p>
+  <figure class="shot narrow">
+    <img src="img/approve.png" width="662" height="250" loading="lazy" alt="mathbuddy's approval dialog in RStudio's terminal, showing the ggplot2 and lm code with the buttons Run it, Don't run and Always">
+  </figure>
+  <p>Read the code, and look at what comes back: in the Giac session above it
+  first guessed k(300)&nbsp;&asymp;&nbsp;0.14 from the formula; the run gave
+  0.157. Code it runs changes your real variables but is not saved anywhere;
+  <code>/insert</code> puts it into your RStudio script, <code>/copy</code>
+  on the clipboard for a notebook cell.</p>
+</section>
+
+<section id="features">
+  <h2>What it does</h2>
+  <ul class="feats">
+    <li><b>Watches the session.</b> A Jupyter kernel broadcasts every cell's
+    code and output to all its clients; mathbuddy connects as a second client,
+    so it needs nothing from the notebook. On attach it reads the session's
+    history, so it knows what ran before it arrived.</li>
+    <li><b>Looks at your variables</b> before answering, read-only: names,
+    attributes and simple subscripts, never calls. F2 keeps a panel of them on
+    screen.</li>
+    <li><b>Runs code with your approval</b>, in Python, Giac and R sessions.
+    For other kernels (Octave, IRkernel, Wolfram) it watches and gives code for
+    you to run.</li>
+    <li><b>Hints on errors.</b> When a cell fails, a one-line hint, by itself
+    (<code>/hints off</code> stops it).</li>
+    <li><b>Finds your session.</b> The one you started it from inside, then one
+    in the same tmux window, then your last choice. F4 or <code>/sessions</code>
+    picks another.</li>
+    <li><b>R and RStudio</b> through a small bridge inside each R session; in
+    RStudio, <code>/insert</code> and <code>/console</code> put code where you
+    want it.</li>
+    <li><b>Local models</b> on Ollama or llama.cpp's <code>llama-server</code>,
+    a single model or a router; on this machine or another one you point it at.
+    F3 picks.</li>
+    <li><b>One program</b>, written in Rust, full-screen in the terminal, with
+    mouse and keyboard.</li>
+  </ul>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+<pre class="sh"><code>cargo install --git https://github.com/sandbranch/mathbuddy   # one binary, in ~/.cargo/bin
+ollama pull qwen3.5            # or qwen3.5:4b-q4_K_M on a 4 GB graphics card
+mathbuddy setup-r              # only if you use R or RStudio
+mathbuddy doctor               # checks everything, says how to fix what's missing</code></pre>
+  <p>Then open your notebook as usual and run <code>mathbuddy</code> in a
+  terminal or tmux pane next to it (in RStudio: the Terminal tab). Type a
+  question and press Enter. F1 lists the keys and commands.
+  Step by step, with checks:
+  <a href="https://github.com/sandbranch/mathbuddy/blob/main/docs/setup.md">setup</a>;
+  how to use it, with examples:
+  <a href="https://github.com/sandbranch/mathbuddy/blob/main/docs/usage.md">usage</a>.</p>
+</section>
+
+<section id="models">
+  <h2>Models tested</h2>
+  <p>With no <code>-m</code>, mathbuddy uses the first of qwen3.5 (9b),
+  gemma4, qwen3:8b, qwen3.5:4b, qwen3:4b, gpt-oss:20b that Ollama has, and
+  says which.</p>
+  <table class="models">
+    <tr><th>model</th><th>verdict</th></tr>
+    <tr><td>qwen3.5 (9b)</td><td>reliable: inspects first, computes, correct numbers</td></tr>
+    <tr><td>qwen3.5:4b (3.3&nbsp;GB)</td><td>fits a 4&nbsp;GB card; usually right but not always, so read the code before approving</td></tr>
+    <tr><td>qwen3:4b</td><td>works only with thinking on (mathbuddy turns it on, hidden); right, but about 2&nbsp;min per answer</td></tr>
+    <tr><td>qwen3.5:2b</td><td>not usable: broken R, functions that don't exist</td></tr>
+  </table>
+  <p class="aside">Measured speeds on a desktop CPU and a GTX&nbsp;1650 laptop
+  are in the <a href="https://github.com/sandbranch/mathbuddy#models-tested">README</a>.</p>
+</section>
+
+<section id="sibling">
+  <h2>With giac-kernel</h2>
+  <p><a href="https://sandbranch.github.io/giac-kernel/">giac-kernel</a> is a
+  lean Giac CAS for math notebooks, from the same place. mathbuddy knows
+  Giac's syntax, lists Giac variables with their type and value, and reads a
+  Giac session's history (giac-kernel 0.2.1 and later evaluate
+  <code>user_expressions</code>; 0.2.2 and later keep history).</p>
+</section>
+
+<section id="licence">
+  <h2>Licence</h2>
+  <p>Apache-2.0. See
+  <a href="https://github.com/sandbranch/mathbuddy/blob/main/LICENSE">LICENSE</a>.</p>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <p><a href="https://github.com/sandbranch/mathbuddy">Source on GitHub</a>
+  <span class="sep">/</span> <a href="https://github.com/sandbranch/mathbuddy/issues">Issues</a>
+  <span class="sep">/</span> <a href="https://sandbranch.github.io/giac-kernel/">giac-kernel</a>
+  <span class="sep">/</span> <a href="https://github.com/sandbranch">More from sandbranch</a></p>
+</footer>
+
+</body>
+</html>
