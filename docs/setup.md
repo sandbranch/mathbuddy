@@ -95,8 +95,10 @@ no longer fits on the card and it gets about 4 times slower.
 
 ## 3. R and RStudio (optional)
 
-R has no kernel for mathbuddy to attach to, so a small bridge runs inside
-each R session. It needs three R packages:
+RStudio and terminal R have no kernel for mathbuddy to attach to, so a small
+bridge runs inside each R session. (R in jotter or Jupyter, through IRkernel,
+needs no bridge: mathbuddy attaches to the kernel.) The bridge needs three R
+packages:
 
 ```r
 install.packages(c("httpuv", "later", "jsonlite"))   # in R

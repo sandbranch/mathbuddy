@@ -224,8 +224,16 @@ impl Connection {
 
     pub fn info(&self) -> Value {
         match self {
-            Connection::Kernel(_) => Value::Null,
+            Connection::Kernel(k) => k.info(),
             Connection::R(r) => r.info(),
+        }
+    }
+
+    /// Bring info() up to date before a question (an R kernel's loaded
+    /// packages; the bridge keeps its own up to date).
+    pub async fn refresh_info(&self) {
+        if let Connection::Kernel(k) = self {
+            k.refresh_info().await;
         }
     }
 

@@ -207,7 +207,7 @@ It prints the answer and exits. It won't run code this way unless you add `-y`.
 - **While your own code runs**, mathbuddy can't look at your variables; it
   waits until R or the kernel is free again.
 - **What it can do per session type:** looking at variables and running code
-  work in Python (jotter, Jupyter), in Giac and in R (RStudio, terminal R). For
-  other Jupyter kernels (Octave, Wolfram, IRkernel) it watches and gives code
-  for you to run.
+  work in Python and R (jotter, Jupyter: ipykernel, IRkernel), in Giac and in
+  R (RStudio, terminal R). For other Jupyter kernels (Octave, Wolfram) it
+  watches and gives code for you to run.
 - **Check the setup** any time with `mathbuddy doctor`.

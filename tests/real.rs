@@ -124,6 +124,72 @@ async fn giac_inspection_through_user_expressions() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn r_kernel_vars_inspect_run() {
+    // IRkernel ignores user_expressions: listing and inspection go through a
+    // silent helper read back as output (r/kernel_helper.R).
+    let ok = std::process::Command::new("R")
+        .args(["--slave", "-e", "quit(status = !requireNamespace('IRkernel', quietly = TRUE))"])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        eprintln!("skipped: no R with IRkernel");
+        return;
+    }
+    let k = start_kernel(
+        "ir",
+        &["R", "--slave", "-e", "IRkernel::main()", "--args", "{connection_file}"],
+    )
+    .await;
+    let mut fe = Frontend::new(&k.info).await;
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let w = KernelWatch::connect(&k.cf, tx).await.unwrap();
+    assert_eq!(w.language, "R");
+    assert!(w.can_inspect());
+
+    // the user's cell: seen, and its variables listed
+    fe.run("df <- data.frame(g = c('a', 'a', 'b'), y = c(1, 2, 6))\nn <- 3L").await;
+    wait_for(10, "cell seen", || {
+        w.recent(10).iter().any(|c| c.code.contains("data.frame(g"))
+    })
+    .await;
+    let vars = w.list_variables().await.unwrap();
+    assert!(vars.lines().any(|l| l == "df: data.frame dim=3x2 cols=g,y"), "{vars}");
+    assert!(vars.lines().any(|l| l == "n: integer length=1"), "{vars}");
+
+    // inspection: names, $ and [[ ]]; no calls
+    let y = w.inspect("df$y").await.unwrap();
+    assert!(y.starts_with("df$y: numeric"), "{y}");
+    assert!(y.contains("summary:"), "{y}");
+    let g = w.inspect("df[[\"g\"]]").await.unwrap();
+    assert!(g.contains("character"), "{g}");
+    let d = w.inspect("df").await.unwrap();
+    assert!(d.contains("head:") && d.contains("'data.frame':\t3 obs. of  2 variables"), "{d}");
+    for bad in ["sum(df$y)", "system('true')", "df[f(1)]"] {
+        let r = w.inspect(bad).await.unwrap();
+        assert!(r.starts_with("refused"), "{bad}: {r}");
+    }
+
+    // installed helper packages for the system prompt, after a refresh
+    w.refresh_info().await;
+    assert!(w.info()["packages"].is_array(), "{}", w.info());
+
+    // the helper stays out of sight: not in ls(), not among the user's cells
+    let (status, out) = w.run("print(ls())\nmean(df$y)").await.unwrap();
+    assert_eq!(status, "ok", "{out}");
+    assert!(out.contains("\"df\"") && !out.contains(".mathbuddy"), "{out}");
+    assert!(out.contains("[1] 3"), "{out}");
+    assert!(
+        !w.recent(50).iter().any(|c| c.code.contains(".mathbuddy")),
+        "helper calls must not look like the user's cells"
+    );
+
+    // a lost helper (a restart, or rm() by the user) is put back on the next call
+    fe.run("rm(.mathbuddy)").await;
+    let vars = w.list_variables().await.unwrap();
+    assert!(vars.contains("df: data.frame"), "after the helper was lost: {vars}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn r_bridge_vars_inspect_run_events() {
     let bridge = std::env::temp_dir().join(format!("mathbuddy-bridge-{}.R", uuid::Uuid::new_v4()));
     std::fs::write(&bridge, mathbuddy::rbridge::BRIDGE_R).unwrap();

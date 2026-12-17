@@ -319,6 +319,9 @@ Give the code as a fenced block they can /run themselves."
         confirm: &mut Confirm,
         cancel: &Arc<AtomicBool>,
     ) -> Result<String> {
+        if let Some(c) = conn {
+            c.refresh_info().await;
+        }
         let tools = conn.filter(|c| c.can_inspect()).map(|_| tools());
         let mut turn: Vec<Value> = Vec::new();
         for round in 0..=self.max_rounds {

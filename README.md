@@ -90,11 +90,15 @@ half of qwen3:4b is pushed off the GPU and prompt reading drops from about
   sessions'), so it knows what you've done before it arrived.
 * The kernel runs one thing at a time: while a long cell runs, the helper's
   questions about variables wait (and time out after 20 s).
-* Variable inspection and `run_code` work for Python kernels, Giac kernels
-  (giac-kernel evaluates `user_expressions`; `VARS()` lists the variables) and
-  for R via the bridge. Watching works for every Jupyter kernel (Octave,
-  IRkernel R, Wolfram); for those it answers from what it has seen and gives
-  code for you to run.
+* Variable inspection and `run_code` work for Python kernels, R kernels
+  (IRkernel), Giac kernels (giac-kernel evaluates `user_expressions`; `VARS()`
+  lists the variables) and for R via the bridge. IRkernel ignores
+  `user_expressions`, so in an R kernel mathbuddy defines one hidden object,
+  `.mathbuddy` (not listed by `ls()`), and reads its answers back as output of
+  executions that keep no history; jotter, like other frontends, only shows
+  the output of executions it started itself. Watching works for every Jupyter
+  kernel (Octave, Wolfram); for those it answers from what it has seen and
+  gives code for you to run.
 
 ## R bridge
 
@@ -115,7 +119,7 @@ mathbuddy is one Rust program. It talks to kernels with
 `jupyter-zmq-client`, as jotter does, and to the model servers over plain HTTP.
 
 ```sh
-cargo test                  # real ipykernel, giac-kernel and R; a fake Ollama, no model or GPU
+cargo test                  # real ipykernel, IRkernel, giac-kernel and R; a fake Ollama, no model or GPU
 GIAC_KERNEL=/path/to/giac-kernel cargo test   # use a giac-kernel other than /usr/bin's
 cargo install --path .      # install this checkout
 ```

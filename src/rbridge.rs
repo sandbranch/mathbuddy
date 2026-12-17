@@ -28,7 +28,7 @@ pub fn bridge_dir() -> PathBuf {
 }
 
 /// Pre-check before the bridge's own (stricter, parse-based) check.
-fn r_inspectable(expr: &str) -> bool {
+pub(crate) fn r_inspectable(expr: &str) -> bool {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| {
         regex::Regex::new(

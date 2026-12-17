@@ -104,6 +104,10 @@ fn inspectable(expr: &str) -> bool {
     .is_match(expr)
 }
 
+/// R helpers defined (silently) in an R kernel. IRkernel ignores
+/// user_expressions, so these are called with cat() and read back as output.
+const R_HELPER: &str = include_str!("../r/kernel_helper.R");
+
 /// Python helpers defined (silently) in the user's kernel, so listing and
 /// describing variables is one user expression each.
 const PY_HELPER: &str = r#"
@@ -181,6 +185,9 @@ struct Shared {
     /// Our own requests' msg_ids: their IOPub traffic isn't the user's.
     mine: HashMap<String, Collector>,
     helper_ready: bool,
+    /// R kernels: the helper packages installed, for the system prompt
+    /// (refreshed before each question; see refresh_info).
+    packages: Vec<String>,
 }
 
 /// One connection to one kernel: watches IOPub, runs our own requests.
@@ -218,6 +225,7 @@ impl KernelWatch {
             cells: VecDeque::new(),
             mine: HashMap::new(),
             helper_ready: false,
+            packages: Vec::new(),
         }));
         let iopub_task = tokio::spawn(iopub_loop(iopub, shared.clone(), done_tx)).abort_handle();
         let mut k = KernelWatch {
@@ -341,19 +349,52 @@ impl KernelWatch {
         self.language == "giac"
     }
 
+    /// IRkernel says "R".
+    pub fn is_r(&self) -> bool {
+        self.language == "R"
+    }
+
     /// Variables can be looked at without running anything visible: Python
-    /// (through a silent helper) and Giac (whose kernel evaluates
-    /// user_expressions).
+    /// (through a silent helper), Giac (whose kernel evaluates
+    /// user_expressions) and R (a silent helper read back as output, which
+    /// frontends don't show because they didn't start it).
     pub fn can_inspect(&self) -> bool {
-        self.is_python() || self.is_giac()
+        self.is_python() || self.is_giac() || self.is_r()
+    }
+
+    /// What the system prompt needs to know about the session: for R, the
+    /// helper packages installed (`packages`), as the RStudio bridge reports
+    /// them. Null for other kernels.
+    pub fn info(&self) -> Value {
+        if !self.is_r() {
+            return Value::Null;
+        }
+        serde_json::json!({"packages": self.shared.lock().unwrap().packages.clone()})
+    }
+
+    /// Ask an R kernel again which helper packages are installed and
+    /// loaded (the user may have run library() since). Other kernels: nothing.
+    pub async fn refresh_info(&self) {
+        if !self.is_r() {
+            return;
+        }
+        if let Ok(text) = self.r_call(".mathbuddy$packages()").await {
+            let pk: Vec<String> = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.contains(':'))
+                .map(String::from)
+                .collect();
+            self.shared.lock().unwrap().packages = pk;
+        }
     }
 
     async fn ensure_helper(&self) -> Result<()> {
-        if !self.is_python() || self.shared.lock().unwrap().helper_ready {
+        if !(self.is_python() || self.is_r()) || self.shared.lock().unwrap().helper_ready {
             return Ok(());
         }
         let req = ExecuteRequest {
-            code: PY_HELPER.into(),
+            code: if self.is_r() { R_HELPER } else { PY_HELPER }.into(),
             silent: true,
             store_history: false,
             user_expressions: None,
@@ -421,9 +462,51 @@ impl KernelWatch {
         Ok("error".into())
     }
 
+    /// One R helper call: `cat(expr)` in an execution that keeps no history,
+    /// its printed text read back from IOPub. Reinstalls the helper once if
+    /// the kernel restarted under us.
+    async fn r_call(&self, expr: &str) -> Result<String> {
+        for attempt in 0..2 {
+            self.ensure_helper().await?;
+            let req = ExecuteRequest {
+                code: format!("cat({expr})"),
+                silent: false,
+                store_history: false,
+                user_expressions: None,
+                allow_stdin: false,
+                stop_on_error: false,
+            };
+            let (reply, outputs) = self.request(req, Duration::from_secs(20), true).await?;
+            if reply["status"] == "ok" {
+                let mut text = String::new();
+                for m in &outputs {
+                    let c = &m["content"];
+                    if m["msg_type"] == "stream" && c["name"] != "stderr" {
+                        text.push_str(c["text"].as_str().unwrap_or(""));
+                    }
+                }
+                return Ok(text);
+            }
+            let err = format!(
+                "{}: {}",
+                reply["ename"].as_str().unwrap_or("Error"),
+                reply["evalue"].as_str().unwrap_or("no result")
+            );
+            if attempt == 0 && err.contains(".mathbuddy") {
+                self.shared.lock().unwrap().helper_ready = false;
+                continue;
+            }
+            return Ok(err);
+        }
+        Ok("error".into())
+    }
+
     pub async fn list_variables(&self) -> Result<String> {
         if self.is_python() {
             return self.py_call("_mathbuddy_vars()".into()).await;
+        }
+        if self.is_r() {
+            return self.r_call(".mathbuddy$vars()").await;
         }
         if self.is_giac() {
             let mut r = self.user_exprs(&[("v", "VARS()".into())]).await?;
@@ -463,7 +546,7 @@ impl KernelWatch {
             return Ok(lines.join("\n"));
         }
         Ok(format!(
-            "(variable listing is implemented for Python and Giac kernels; this is {})",
+            "(variable listing is implemented for Python, R and Giac kernels; this is {})",
             self.language
         ))
     }
@@ -472,9 +555,20 @@ impl KernelWatch {
         let expr = expr.trim();
         if !self.can_inspect() {
             return Ok(format!(
-                "(inspection is implemented for Python and Giac kernels; this is {})",
+                "(inspection is implemented for Python, R and Giac kernels; this is {})",
                 self.language
             ));
+        }
+        if self.is_r() {
+            // the bridge's pre-check, then the helper's parse-based one
+            if !crate::rbridge::r_inspectable(expr) {
+                return Ok(
+                    "refused: only names, $, [[ ]] and [ ] with constants can be inspected (no function calls)"
+                        .into(),
+                );
+            }
+            let lit = serde_json::to_string(expr)?; // a JSON string is a valid R string
+            return self.r_call(&format!(".mathbuddy$inspect({lit})")).await;
         }
         if !inspectable(expr) {
             return Ok(
