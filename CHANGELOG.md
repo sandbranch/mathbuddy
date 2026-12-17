@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-17)
 
+- **R in jotter and Jupyter (IRkernel).** mathbuddy now looks at variables,
+  inspects them and runs code in R kernels too, where it used to only watch
+  and hand you code. IRkernel ignores `user_expressions`, so mathbuddy defines
+  one hidden object, `.mathbuddy` (`ls()` doesn't list it), and reads its
+  answers back as output of executions that keep no history; jotter only shows
+  output of executions it started, so nothing appears in your notebook.
+  Listing and inspection look the same as with the RStudio bridge. The model
+  is also told which of ggplot2, dplyr, tidyr and data.table are installed and
+  which are loaded, so it knows when `library()` is needed.
 - **llama-servers that start on use.** A config entry can name its models,
   `"ADDRESS=model,model"`. mathbuddy then never asks that server for its
   list (asking would start it, and on a small machine that can stop another
