@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **llama-servers that start on use.** A config entry can name its models,
+  `"ADDRESS=model,model"`. mathbuddy then never asks that server for its
+  list (asking would start it, and on a small machine that can stop another
+  model there): F3 shows the names marked "starts on use", `doctor` leaves it
+  alone, and mathbuddy connects only to chat.
+- **A model evaluation** (`tests/model_eval.rs`, off by default): a real model
+  in the real assistant loop, against a real Python kernel and a real R, on
+  tasks with known answers (an Arrhenius fit, group means, a pasted table, a
+  line fit, a t-test, a bar chart of means read back from `ggplot_build`).
+
 ## 0.3.0 (2026-11-26)
 
 Upgrading: mathbuddy is now one Rust program. Install it with
