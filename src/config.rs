@@ -38,7 +38,9 @@ const TEMPLATE: &str = "\
 # ollama = \"127.0.0.1:11434\"
 
 # llama.cpp llama-server addresses: single models or routers.
-# /llamacpp ADDRESS in mathbuddy adds one here.
+# /llamacpp ADDRESS in mathbuddy adds one here. For a server that starts on
+# first use, add its models: \"ADDRESS=model,model\". mathbuddy then never
+# asks it for its list (that would start it) and contacts it only to chat.
 llamacpp = []
 
 # ctx = 8192        # model context window in tokens (Ollama)

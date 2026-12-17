@@ -924,6 +924,8 @@ impl Ui {
                             label: name.clone(),
                             detail: if loaded {
                                 "loaded".into()
+                            } else if s.on_demand.is_some() {
+                                "starts on use".into()
                             } else {
                                 String::new()
                             },

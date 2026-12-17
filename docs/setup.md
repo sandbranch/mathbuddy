@@ -61,6 +61,14 @@ up in the model picker (F3) next to Ollama's, and `mathbuddy doctor` checks
 it. mathbuddy never makes a llama.cpp router load a model on its own: it
 uses one you pick, or one that is already loaded when Ollama isn't there.
 
+**A llama-server that starts on first use** (a systemd socket, for example,
+that starts the server and may stop another model on a small machine): add
+it with its model names after `=`, as in `/llamacpp 127.0.0.1:8093=minicpm5-15b`
+or `llamacpp = ["127.0.0.1:8093=minicpm5-15b"]`. mathbuddy then never asks it
+for its list, since asking would start it: F3 shows the names you gave, marked
+"starts on use", `mathbuddy doctor` doesn't contact it, and mathbuddy connects
+only when you ask the model something.
+
 **The config file** is `~/.config/mathbuddy/config.toml`. Everything in it
 is optional; command-line options and `MATHBUDDY_*` variables win over it:
 

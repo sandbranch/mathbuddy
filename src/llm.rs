@@ -68,6 +68,12 @@ pub struct Server {
     pub cpu: bool,
     pub threads: Option<u32>,
     pub num_ctx: u32,
+    /// llama.cpp only: the models of a server that starts on first use
+    /// ("ADDRESS=model,model" in the config). Such a server is never asked
+    /// for its list, since asking would start it (and on a small machine
+    /// that can stop the model in use there); mathbuddy contacts it only
+    /// to chat.
+    pub on_demand: Option<Vec<String>>,
 }
 
 impl Server {
@@ -86,10 +92,26 @@ impl Server {
             cpu,
             threads,
             num_ctx,
+            on_demand: None,
         }
     }
 
+    /// `host` is an address, or `ADDRESS=model,model` for a server that
+    /// starts on first use (see `on_demand`).
     pub fn llamacpp(host: &str, think: bool) -> Self {
+        let (host, on_demand) = match host.split_once('=') {
+            Some((h, names)) => (
+                h,
+                Some(
+                    names
+                        .split(',')
+                        .map(|n| n.trim().to_string())
+                        .filter(|n| !n.is_empty())
+                        .collect::<Vec<_>>(),
+                ),
+            ),
+            None => (host, None),
+        };
         let mut base = base_url(host);
         if base.ends_with("/v1") {
             base.truncate(base.len() - 3);
@@ -102,11 +124,17 @@ impl Server {
             cpu: false,
             threads: None,
             num_ctx: 0,
+            on_demand,
         }
     }
 
-    /// (name, loaded) for every model on the server. Listing loads nothing.
+    /// (name, loaded) for every model on the server. Listing loads nothing;
+    /// a server that starts on use isn't contacted: its configured names,
+    /// none loaded.
     pub fn catalog(&self) -> Result<Vec<(String, bool)>> {
+        if let Some(names) = &self.on_demand {
+            return Ok(names.iter().map(|n| (n.clone(), false)).collect());
+        }
         let t = Duration::from_secs(5);
         match self.kind {
             ServerKind::Ollama => {
@@ -164,6 +192,9 @@ impl Server {
     pub fn find(&self, want: &str) -> Result<Option<String>> {
         Ok(match self.kind {
             ServerKind::Ollama => find_model(&self.models()?, want),
+            ServerKind::LlamaCpp if self.on_demand.is_some() => {
+                self.models()?.into_iter().find(|n| n == want)
+            }
             ServerKind::LlamaCpp => self.llamacpp_models()?.iter().find_map(|m| {
                 let id = m["id"].as_str()?;
                 let alias = m["aliases"]
@@ -466,6 +497,28 @@ impl Models {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn on_demand_llamacpp_is_not_contacted() {
+        // nothing listens on port 9: any contact would fail
+        let s = Server::llamacpp("127.0.0.1:9=minicpm5-15b, other", false);
+        assert_eq!(s.base, "http://127.0.0.1:9");
+        assert_eq!(
+            s.catalog().unwrap(),
+            vec![
+                ("minicpm5-15b".to_string(), false),
+                ("other".to_string(), false)
+            ]
+        );
+        assert_eq!(
+            s.find("minicpm5-15b").unwrap().as_deref(),
+            Some("minicpm5-15b")
+        );
+        assert_eq!(s.find("qwen3.5").unwrap(), None);
+        let plain = Server::llamacpp("127.0.0.1:9/v1", false);
+        assert_eq!(plain.base, "http://127.0.0.1:9");
+        assert!(plain.on_demand.is_none() && plain.catalog().is_err());
+    }
 
     #[test]
     fn find_model_variants() {

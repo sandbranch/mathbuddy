@@ -239,6 +239,18 @@ pub async fn doctor() -> i32 {
     }
     for (lc, cat, _) in llama {
         match cat {
+            Ok(cat) if lc.on_demand.is_some() => row(
+                "--",
+                format!(
+                    "{} starts on use: {} (not contacted, asking would start it)",
+                    lc.base,
+                    cat.iter()
+                        .map(|(n, _)| n.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                "",
+            ),
             Ok(cat) => {
                 let loaded: Vec<&str> = cat
                     .iter()
